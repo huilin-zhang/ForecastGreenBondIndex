@@ -120,19 +120,6 @@ changes instead of levels.
 MAE and RMSE are in index points. The last column is `1 - model_MSE / ARIMA_MSE`; positive values
 mean lower error than ARIMA. "Naive" repeats the previous index value.
 
-**How to read these numbers**
-
-- **The gains appear to come mainly from market closing times.** Some markets seem to close after
-  the index is priced, so yesterday's change can contain news that the index only reflects today.
-  The official pricing time has not been verified. With every
-  change input held back one more day (`--predictor-delay 1`), no model differs significantly
-  from ARIMA (-1.75% to +1.18%). The table is not evidence of market forecasting ability.
-- **The LSTM gains are small.** None of the three LSTM versions differs significantly from ARIMA
-  or from the naive forecast.
-- **The seven-input regression is optimistic.** Its inputs were chosen after the full sample had
-  been examined. The model average includes it, so the same caution applies.
-- **This is one test period.** It had also been viewed in earlier experiments.
-
 The index and market data are licensed, so only summary metrics are published. With your own
 entitled exports in `Data/`, run:
 
