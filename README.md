@@ -101,22 +101,24 @@ The committed [example report](examples/synthetic-demo/report.md) is generated f
 observations, seed 42**. It demonstrates the full workflow, including the baseline LSTM and
 both search methods. It is **not a benchmark on licensed S&P or LSEG observations**.
 
-| Model | MAE | RMSE | MSE skill vs naive |
-| :--- | ---: | ---: | ---: |
-| Naive (last value) | 0.1756 | 0.2216 | 0.00% |
-| ARIMA | 0.1741 | 0.2191 | 2.20% |
-| Random Forest | 0.1955 | 0.2406 | -17.88% |
-| Random Forest (random search) | 0.1821 | 0.2268 | -4.80% |
-| LSTM | 0.1801 | 0.2283 | -6.17% |
-| LSTM (random search) | 0.1767 | 0.2232 | -1.53% |
-| LSTM (bayesian search) | 0.1914 | 0.2369 | -14.31% |
+| Model | MAE | RMSE | R² | MSE improvement vs LSTM |
+| :--- | ---: | ---: | ---: | ---: |
+| Naive (last value) | 0.1756 | 0.2216 | 0.9887 | +5.81% |
+| ARIMA | 0.1741 | 0.2191 | 0.9890 | +7.88% |
+| Random Forest | 0.1955 | 0.2406 | 0.9867 | -11.03% |
+| Random Forest (random search) | 0.1821 | 0.2268 | 0.9882 | +1.29% |
+| LSTM | 0.1801 | 0.2283 | 0.9880 | baseline |
+| LSTM (random search) | 0.1767 | 0.2232 | 0.9885 | +4.37% |
+| LSTM (bayesian search) | 0.1914 | 0.2369 | 0.9871 | -7.67% |
 
 ![Synthetic forecast comparison](examples/synthetic-demo/figures/forecasts.png)
 
 ![Synthetic model comparison](examples/synthetic-demo/figures/model_comparison.png)
 
-MAE and RMSE are in index points. MSE skill is `1 - model_MSE / naive_MSE`; positive values
-beat last-value persistence. Model selection uses training or validation data, never this
+MAE and RMSE are in index points. The last column is `1 - model_MSE / LSTM_MSE`, with the
+untuned LSTM as the baseline; positive values mean lower error than that LSTM. Only ARIMA also
+beats the naive last-value forecast in this run (2.20% lower MSE); the linked report lists the
+comparison with naive for every model. Model selection uses training or validation data, never this
 comparison table. A high R2 alone is insufficient evidence of forecast skill, and tuning
 can improve or worsen held-out performance.
 
