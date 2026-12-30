@@ -1,21 +1,23 @@
 """Comparable rolling one-step forecasts, with tuning restricted to past data."""
 import numpy as np
 from sklearn.ensemble import RandomForestRegressor
+from sklearn.linear_model import LassoCV, LinearRegression, RidgeCV
 from sklearn.model_selection import RandomizedSearchCV, TimeSeriesSplit
 from sklearn.pipeline import Pipeline
 from statsmodels.tsa.arima.model import ARIMA
 
-from .features import preprocessing, sequences
+from .features import CORE_INPUTS, preprocessing, sequences
 
 
-def random_forest(X, y, train_end, test_start, seed=42, trials=8):
+def random_forest(X, y, train_end, test_start, seed=42, trials=8, previous=None):
     # Learn changes rather than levels so forecasts can extend beyond training levels.
-    changes = y.to_numpy() - X["index_lag_1"].to_numpy()
+    previous = (X["index_lag_1"] if previous is None else previous).to_numpy()
+    changes = y.to_numpy() - previous
     model = Pipeline([("preprocess", preprocessing()),
                       ("rf", RandomForestRegressor(n_estimators=160, min_samples_leaf=5,
                                                     random_state=seed, n_jobs=1))])
     baseline = model.fit(X.iloc[:train_end], changes[:train_end])
-    offset = X.iloc[test_start:]["index_lag_1"].to_numpy()
+    offset = previous[test_start:]
     predictions = {"Random Forest": baseline.predict(X.iloc[test_start:]) + offset}
     details = {}
     if trials:
@@ -33,6 +35,26 @@ def random_forest(X, y, train_end, test_start, seed=42, trials=8):
         baseline = search.best_estimator_
     importance = dict(zip(X.columns, baseline.named_steps["rf"].feature_importances_.tolist()))
     return predictions, details, importance
+
+
+def linear_forecasts(X, y, train_end, test_start, previous):
+    """Regularized linear models of the next change; penalties use training folds only."""
+    changes = y.to_numpy() - previous.to_numpy()
+    folds = TimeSeriesSplit(n_splits=5)
+    models = {"Ridge": (RidgeCV(np.logspace(0, 5, 16), cv=folds), list(X.columns)),
+              "Lasso": (LassoCV(cv=folds, n_alphas=50, max_iter=20000), list(X.columns))}
+    if set(CORE_INPUTS).issubset(X.columns):
+        models["Linear regression (7 inputs)"] = (LinearRegression(), CORE_INPUTS)
+    predictions, details = {}, {}
+    for name, (estimator, columns) in models.items():
+        fitted = Pipeline([("preprocess", preprocessing(scale=True)), ("model", estimator)])
+        fitted.fit(X[columns].iloc[:train_end], changes[:train_end])
+        predictions[name] = fitted.predict(X[columns].iloc[test_start:]) + previous.to_numpy()[test_start:]
+        details[name] = {"inputs": len(columns),
+                         "nonzero_inputs": int(np.sum(np.abs(estimator.coef_) > 1e-9))}
+        if hasattr(estimator, "alpha_"):
+            details[name]["alpha"] = float(estimator.alpha_)
+    return predictions, details
 
 
 def rolling_arima(y, train_end, test_start):
@@ -59,7 +81,7 @@ def rolling_arima(y, train_end, test_start):
 
 
 def lstm_forecasts(X, y, train_end, test_start, output, seed=42,
-                   lookback=10, epochs=20, trials=4):
+                   lookback=10, epochs=20, trials=4, previous=None):
     try:
         import tensorflow as tf
         import keras_tuner as kt
@@ -73,7 +95,8 @@ def lstm_forecasts(X, y, train_end, test_start, output, seed=42,
     inputs = sequences(prep.transform(X).astype("float32"), lookback)
     offset = lookback - 1
     ntrain, nvalidation = train_end - offset, test_start - offset
-    changes = y.to_numpy() - X["index_lag_1"].to_numpy()
+    previous = (X["index_lag_1"] if previous is None else previous).to_numpy()
+    changes = y.to_numpy() - previous
     target_scaler = StandardScaler().fit(changes[:train_end, None])
     labels = target_scaler.transform(changes[offset:, None]).astype("float32")
     train = (inputs[:ntrain], labels[:ntrain])
@@ -120,5 +143,5 @@ def lstm_forecasts(X, y, train_end, test_start, output, seed=42,
     predictions = {}
     for name, model in models.items():
         deltas = target_scaler.inverse_transform(model.predict(test, verbose=0)).ravel()
-        predictions[name] = X.iloc[test_start:]["index_lag_1"].to_numpy() + deltas
+        predictions[name] = previous[test_start:] + deltas
     return predictions, details

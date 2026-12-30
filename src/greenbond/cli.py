@@ -23,6 +23,11 @@ def main():
         command.add_argument("--neural", action="store_true")
         command.add_argument("--epochs", type=int, default=20)
         command.add_argument("--lstm-trials", type=int, default=4)
+        command.add_argument("--inputs", choices=("levels", "changes"),
+                             default="changes" if name == "legacy" else "levels",
+                             help="Predictors as levels or as one-observation changes")
+        command.add_argument("--predictor-delay", type=int, default=0,
+                             help="Extra observations of delay for change inputs (timing check)")
         if name == "demo":
             command.add_argument("--rows", type=int, default=900)
         elif name == "run":
@@ -78,7 +83,8 @@ def main():
         metrics = run(frame, output, source=source, seed=args.seed,
                       lookback=args.lookback, rf_trials=args.rf_trials, neural=args.neural,
                       epochs=args.epochs, lstm_trials=args.lstm_trials,
-                      macro_lag_days=getattr(args, "macro_lag_days", None))
+                      macro_lag_days=getattr(args, "macro_lag_days", None),
+                      inputs=args.inputs, predictor_delay=args.predictor_delay)
         print(metrics.to_string(index=False, float_format=lambda value: f"{value:.4f}"))
         print(f"Report: {output / 'report.md'}")
     except (ValueError, RuntimeError, FileNotFoundError) as exc:

@@ -9,7 +9,8 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
-COLORS = ["#64748b", "#b45309", "#0f766e", "#22a084", "#7c3aed", "#2563eb", "#dc2626"]
+COLORS = ["#64748b", "#b45309", "#0f766e", "#22a084", "#7c3aed", "#2563eb", "#dc2626",
+          "#ca8a04", "#db2777", "#0891b2", "#4d7c0f"]
 
 
 def evaluate(actual, predictions):
@@ -20,7 +21,11 @@ def evaluate(actual, predictions):
         rows.append({"model": model, "mae": mean_absolute_error(actual, predicted),
                      "rmse": np.sqrt(mse), "mse": mse, "r2": r2_score(actual, predicted),
                      "mse_skill_vs_naive": 1 - mse / naive_mse if naive_mse else np.nan})
-    return pd.DataFrame(rows)
+    metrics = pd.DataFrame(rows)
+    if "ARIMA" in predictions:
+        arima_mse = mean_squared_error(actual, predictions["ARIMA"])
+        metrics["mse_improvement_vs_arima"] = 1 - metrics["mse"] / arima_mse if arima_mse else np.nan
+    return metrics
 
 
 def write_report(output: Path, frame, y, test_start, predictions, metadata, importance):
@@ -78,10 +83,15 @@ def write_report(output: Path, frame, y, test_start, predictions, metadata, impo
     plt.close(fig)
     from .dashboard import write_dashboard
     write_dashboard(output)
-    table = ["| Model | MAE | RMSE | R2 | MSE skill vs naive |",
-             "| :--- | ---: | ---: | ---: | ---: |"]
+    table = ["| Model | MAE | RMSE | R2 | MSE skill vs naive | MSE improvement vs ARIMA |",
+             "| :--- | ---: | ---: | ---: | ---: | ---: |"]
     for row in metrics.to_dict("records"):
-        table.append(f"| {row['model']} | {row['mae']:.4f} | {row['rmse']:.4f} | {row['r2']:.4f} | {row['mse_skill_vs_naive']:.2%} |")
+        table.append(f"| {row['model']} | {row['mae']:.4f} | {row['rmse']:.4f} | {row['r2']:.4f} | {row['mse_skill_vs_naive']:.2%} | {row['mse_improvement_vs_arima']:.2%} |")
+    inputs = "Predictors enter as levels."
+    if metadata.get("inputs") == "changes":
+        inputs = ("Predictors enter as one-observation changes, held back "
+                  f"{metadata['predictor_delay']} further observation(s). Compare a run with "
+                  "`--predictor-delay 1`: gains that vanish there reflect market closing-time differences.")
     report = f"""# Forecasting the Green Bond Index: experiment report
 
 [Open the interactive dashboard](dashboard.html) · [Tableau / Power BI data](forecast_facts.csv)
@@ -89,6 +99,7 @@ def write_report(output: Path, frame, y, test_start, predictions, metadata, impo
 **Data:** {qualifier}. **Horizon:** next observed index date. **Test observations:** {len(actual)}.
 
 All models forecast the same dates in original index units. Predictors are shifted by one observation.
+{inputs}
 Parameters and preprocessing use training data; LSTM early stopping and search use validation only.
 ARIMA state updates after each forecast, without parameter refitting. Prior test observations become
 available for subsequent one-step forecasts. This is not a fixed-origin multistep forecast.

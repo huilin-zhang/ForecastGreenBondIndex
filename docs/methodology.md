@@ -23,6 +23,18 @@ before splitting. Missing predictors are retained for training-fitted median imp
 Predictor outliers are clipped at training 1st/99th percentiles; market moves in the target
 are never removed. All-missing predictor columns are retained with zero imputation.
 
+### Change inputs
+
+With `--inputs changes` (the default for `legacy`), predictors enter as one-observation
+changes instead of levels: differences for yields and VIX, percent changes for other market
+series, the published growth rate for CPI, and growth over 21 observations for M2. The index
+contributes only its previous change and the 20-observation standard deviation of changes.
+Yield levels in the test period lie outside the training range; their changes mostly do not.
+
+Markets close at different times, so a change dated t-1 can contain news that the index only
+prices at t. `--predictor-delay 1` holds every change input back one more observation. A gain
+that disappears in that run reflects closing-time differences, not market forecasting ability.
+
 ## Splits and selection
 
 After common warm-up, split observations chronologically into 60% training, 20% validation,
@@ -39,9 +51,15 @@ metrics. Final models are not refitted on validation, keeping the fitting window
 | Last-value persistence | None | None | Previous index level |
 | ARIMA | Index level | Four nonseasonal orders, training AIC | State extended after each observed level |
 | Random Forest | Next change | Baseline plus random search on expanding training folds | Lagged features and previous level |
+| Ridge, Lasso | Next change | Penalty by five expanding training folds | Change inputs |
+| Linear regression (7 inputs) | Next change | Fixed list: dollar index, US/euro/UK 10-year yields, S&P 500, VIX, previous index change | Change inputs |
+| Average | None | Equal weights: baseline forest and the linear models above | Member forecasts |
 | LSTM | Standardized next change | Baseline, random and Bayesian search | Overlapping historical feature windows |
 
-The forest and LSTM forecast changes and add them to the previous observed level. This
+The linear models and the average run only with change inputs. The seven inputs were chosen
+after the full sample had been examined, so that model's test result is optimistic.
+
+The forest, linear models, and LSTM forecast changes and add them to the previous observed level. This
 allows forecasts to move beyond index levels seen in training. LSTM feature and target
 scalers are fitted once on training and reused. Sequences include the last feature row
 available for a forecast date and carry context across split boundaries. Every model is
@@ -56,6 +74,7 @@ This is rolling one-step evaluation, not a fixed-origin multistep projection.
 
 MAE and RMSE are measured in original index points. MSE and R2 are also exported.
 MSE skill is `1 - model_MSE / naive_MSE`: positive values beat last-value persistence.
+MSE improvement vs ARIMA is `1 - model_MSE / ARIMA_MSE` on the same test dates.
 A high R2 on persistent index levels can coexist with poor forecasting skill. These metrics
 do not measure investment returns, transaction costs, or statistically significant superiority.
 Search does not guarantee improvement; baseline and tuned models are both reported.

@@ -25,9 +25,11 @@ to statistical and machine learning forecasts, with an emphasis on chronological
 - **Python + SQL data quality:** date and value validation, duplicate checks, missing-value
   audits in SQLite, backward-only data alignment, and training-fitted outlier handling.
 - **Time-series features:** historical index lags, rolling statistics, returns, and lagged
-  financial indicators, constructed without using the forecasted observation.
-- **Forecasting:** ARIMA, Random Forest, and optional LSTM, compared with a last-value baseline
-  on identical test dates and in original index units.
+  financial indicators, constructed without using the forecasted observation. Predictors can
+  enter as levels or as daily changes.
+- **Forecasting:** ARIMA, Random Forest, Ridge, Lasso, linear regression, a model average, and
+  optional LSTM, compared with last-value and ARIMA baselines on identical test dates and in
+  original index units.
 - **Hyperparameter search:** expanding-window random search for the forest and chronological
   validation with random and Bayesian search for the LSTM.
 - **Reproducibility:** an installable CLI, regression tests, CI, dated forecasts, machine-readable
@@ -97,28 +99,54 @@ greenbond dashboard --report-dir examples/synthetic-demo
 
 ## Example results
 
-The committed [example report](examples/synthetic-demo/report.md) is generated from **900 synthetic
-observations, seed 42**. It demonstrates the full workflow, including the baseline LSTM and
-both search methods. It is **not a benchmark on licensed S&P or LSEG observations**.
+One-step forecasts of the **S&P Green Bond Index** on 518 test observations, 2023-02-22 to
+2025-02-14. Models were trained on data through 2021-02-26. Market predictors enter as daily
+changes instead of levels.
 
 | Model | MAE | RMSE | R² | MSE improvement vs ARIMA |
 | :--- | ---: | ---: | ---: | ---: |
-| Naive (last value) | 0.1756 | 0.2216 | 0.9887 | -2.25% |
-| ARIMA | 0.1741 | 0.2191 | 0.9890 | baseline |
-| Random Forest | 0.1955 | 0.2406 | 0.9867 | -20.53% |
-| Random Forest (random search) | 0.1821 | 0.2268 | 0.9882 | -7.15% |
-| LSTM | 0.1801 | 0.2283 | 0.9880 | -8.55% |
-| LSTM (random search) | 0.1767 | 0.2232 | 0.9885 | -3.81% |
-| LSTM (bayesian search) | 0.1914 | 0.2369 | 0.9871 | -16.88% |
+| Naive (last value) | 0.3940 | 0.5238 | 0.9854 | +1.04% |
+| ARIMA | 0.3979 | 0.5266 | 0.9852 | baseline |
+| Random Forest | 0.3820 | 0.5073 | 0.9863 | +7.19% |
+| Random Forest (random search) | 0.3862 | 0.5093 | 0.9862 | +6.46% |
+| Ridge | 0.3833 | 0.5056 | 0.9864 | +7.82% |
+| Lasso | 0.3814 | 0.5027 | 0.9866 | +8.85% |
+| Linear regression (7 inputs) | 0.3738 | 0.4944 | 0.9870 | +11.84% |
+| Average of 4 models | 0.3758 | 0.4985 | 0.9868 | +10.39% |
+| LSTM | 0.3921 | 0.5211 | 0.9856 | +2.07% |
+| LSTM (random search) | 0.3994 | 0.5250 | 0.9853 | +0.61% |
+| LSTM (bayesian search) | 0.3945 | 0.5216 | 0.9855 | +1.89% |
+
+MAE and RMSE are in index points. The last column is `1 - model_MSE / ARIMA_MSE`; positive values
+mean lower error than ARIMA. "Naive" repeats the previous index value.
+
+**How to read these numbers**
+
+- **The gains appear to come mainly from market closing times.** Some markets seem to close after
+  the index is priced, so yesterday's change can contain news that the index only reflects today.
+  The official pricing time has not been verified. With every
+  change input held back one more day (`--predictor-delay 1`), no model differs significantly
+  from ARIMA (-1.75% to +1.18%). The table is not evidence of market forecasting ability.
+- **The LSTM gains are small.** None of the three LSTM versions differs significantly from ARIMA
+  or from the naive forecast.
+- **The seven-input regression is optimistic.** Its inputs were chosen after the full sample had
+  been examined. The model average includes it, so the same caution applies.
+- **This is one test period.** It had also been viewed in earlier experiments.
+
+The index and market data are licensed, so only summary metrics are published. With your own
+entitled exports in `Data/`, run:
+
+```bash
+greenbond legacy --data-dir Data --macro-lag-days 45 --neural --epochs 30 --lstm-trials 8 --rf-trials 8
+```
+
+### Synthetic demo
+
+The committed [example report](examples/synthetic-demo/report.md) uses **900 synthetic
+observations, seed 42**, with predictors as levels. It shows the full workflow without licensed
+data and is not a benchmark.
 
 ![Synthetic forecast comparison](examples/synthetic-demo/figures/forecasts.png)
-
-MAE and RMSE are in index points. The last column is `1 - model_MSE / ARIMA_MSE`, with
-ARIMA as the baseline; negative values mean higher error than ARIMA. ARIMA has the lowest error
-in this run and is the only model that beats the naive last-value forecast (2.20% lower MSE);
-the linked report lists the comparison with naive for every model. Model selection uses training or validation data, never this
-comparison table. A high R2 alone is insufficient evidence of forecast skill, and tuning
-can improve or worsen held-out performance.
 
 Reproduce the example in a new directory:
 
@@ -147,6 +175,10 @@ Data/
 greenbond legacy --data-dir Data --macro-lag-days 45
 greenbond legacy --data-dir Data --macro-lag-days 45 --neural --epochs 30 --lstm-trials 8
 ```
+
+`legacy` uses daily-change inputs by default; `--inputs levels` restores level inputs. For `run`
+and `demo`, the default is `levels`. The linear models and model average run only with change
+inputs. Add `--predictor-delay 1` to check whether a gain comes from market closing times.
 
 The monthly observation dates are shifted by an explicit 45-calendar-day availability
 assumption before alignment. Genuine release timestamps and unrevised vintage data are
