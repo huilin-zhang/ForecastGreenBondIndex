@@ -113,8 +113,6 @@ both search methods. It is **not a benchmark on licensed S&P or LSEG observation
 
 ![Synthetic forecast comparison](examples/synthetic-demo/figures/forecasts.png)
 
-![Synthetic model comparison](examples/synthetic-demo/figures/model_comparison.png)
-
 MAE and RMSE are in index points. The last column is `1 - model_MSE / ARIMA_MSE`, with
 ARIMA as the baseline; negative values mean higher error than ARIMA. ARIMA has the lowest error
 in this run and is the only model that beats the naive last-value forecast (2.20% lower MSE);
