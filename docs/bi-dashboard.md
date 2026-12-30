@@ -33,7 +33,7 @@ and feature importance. Original forecasts and model metrics are preserved.
 The scorecard is a descriptive view of test results. Filtering the display does not alter
 model parameters or constitute a new validation experiment. Metadata always describe the
 full original experiment; KPI cards describe the selected test period. R2 is undefined for
-constant/single-observation windows, and skill is undefined when baseline MSE is zero.
+constant/single-observation windows, and MSE improvement is undefined when baseline MSE is zero.
 
 ## Data tables for Tableau and Power BI
 
@@ -45,7 +45,9 @@ constant/single-observation windows, and skill is undefined when baseline MSE is
 | `run.json` | One experiment | Source, splits, parameters, and provenance |
 
 `forecast_facts.csv` contains `date`, `model`, `actual`, `prediction`, `naive_prediction`,
-`error`, `absolute_error`, `squared_error`, and `naive_squared_error`.
+`error`, `absolute_error`, `squared_error`, and `naive_squared_error`. When the experiment includes
+ARIMA, it also contains `arima_prediction` and `arima_squared_error`; the dashboard uses ARIMA as
+its comparison baseline and falls back to the last value otherwise.
 
 Import the fact CSV in either BI tool. Set `date` to Date, `model` to Text, and numeric fields
 to Decimal. Use a single-model selector and a date-range selector for headline KPI cards.
@@ -55,7 +57,7 @@ arbitrary date filters. The importance table is separate and has no date/model r
 
 ## Power BI measure examples
 
-Name the imported table `forecast_facts`. Add these measures, and format Skill as a percentage:
+Name the imported table `forecast_facts`. Add these measures, and format Improvement vs ARIMA as a percentage:
 
 ```dax
 MAE = AVERAGE(forecast_facts[absolute_error])
@@ -64,14 +66,14 @@ MSE = AVERAGE(forecast_facts[squared_error])
 
 RMSE = SQRT([MSE])
 
-Naive MSE = AVERAGE(forecast_facts[naive_squared_error])
+ARIMA MSE = AVERAGE(forecast_facts[arima_squared_error])
 
-Skill = IF([Naive MSE] > 0, 1 - DIVIDE([MSE], [Naive MSE]), BLANK())
+Improvement vs ARIMA = IF([ARIMA MSE] > 0, 1 - DIVIDE([MSE], [ARIMA MSE]), BLANK())
 
 Observations = DISTINCTCOUNT(forecast_facts[date])
 ```
 
-Use card visuals for RMSE, MAE, Skill, and Observations; line charts for observed/predicted
+Use card visuals for RMSE, MAE, Improvement vs ARIMA, and Observations; line charts for observed/predicted
 levels and residuals; a bar chart with model and RMSE for comparison; and a matrix with
 model and the measures for the scorecard. See Microsoft's [DAX basics](https://learn.microsoft.com/en-us/power-bi/transform-model/desktop-quickstart-learn-dax-basics)
 and [safe division guidance](https://learn.microsoft.com/en-us/dax/best-practices/dax-divide-function-operator).
@@ -82,9 +84,9 @@ and [safe division guidance](https://learn.microsoft.com/en-us/dax/best-practice
 MAE: AVG([absolute_error])
 MSE: AVG([squared_error])
 RMSE: SQRT(AVG([squared_error]))
-Skill:
-IF AVG([naive_squared_error]) > 0 THEN
-    1 - AVG([squared_error]) / AVG([naive_squared_error])
+Improvement vs ARIMA:
+IF AVG([arima_squared_error]) > 0 THEN
+    1 - AVG([squared_error]) / AVG([arima_squared_error])
 END
 Observations: COUNTD([date])
 ```

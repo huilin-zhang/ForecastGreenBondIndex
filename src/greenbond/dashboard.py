@@ -30,6 +30,9 @@ def forecast_facts(predictions: pd.DataFrame) -> pd.DataFrame:
     long["absolute_error"] = long["error"].abs()
     long["squared_error"] = long["error"] ** 2
     long["naive_squared_error"] = (long["actual"] - long["naive_prediction"]) ** 2
+    if "ARIMA" in predictions:
+        long["arima_prediction"] = long["date"].map(predictions.set_index("date")["ARIMA"])
+        long["arima_squared_error"] = (long["actual"] - long["arima_prediction"]) ** 2
     return long
 
 

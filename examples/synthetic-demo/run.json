@@ -25,8 +25,10 @@
       "volatility_index": 0
     }
   },
-  "feature_count": 12,
+  "feature_count": 5,
   "macro_lag_days": null,
+  "inputs": "changes",
+  "predictor_delay": 0,
   "splits": {
     "train_start": "2019-02-11",
     "train_end": "2021-02-09",
@@ -49,23 +51,40 @@
   "random_forest": {
     "best_params": {
       "rf__n_estimators": 240,
-      "rf__min_samples_leaf": 10,
+      "rf__min_samples_leaf": 5,
       "rf__max_features": 0.5,
-      "rf__max_depth": null
+      "rf__max_depth": 4
     },
-    "cv_mse_changes": 0.05065457199236236,
+    "cv_mse_changes": 0.05232336346444471,
     "trials": 8
   },
+  "linear": {
+    "Ridge": {
+      "inputs": 5,
+      "nonzero_inputs": 5,
+      "alpha": 10.0
+    },
+    "Lasso": {
+      "inputs": 5,
+      "nonzero_inputs": 1,
+      "alpha": 0.01595295763830493
+    },
+    "average_members": [
+      "Random Forest",
+      "Ridge",
+      "Lasso"
+    ]
+  },
   "lstm": {
-    "baseline_epochs": 9,
+    "baseline_epochs": 7,
     "lookback": 10,
     "random": {
       "best_params": {
-        "units": 64,
-        "dropout": 0.0,
-        "learning_rate": 0.003
+        "units": 16,
+        "dropout": 0.1,
+        "learning_rate": 0.0003
       },
-      "best_validation_loss": 0.7752203941345215,
+      "best_validation_loss": 0.8001390695571899,
       "trials": 4
     },
     "bayesian": {
@@ -74,9 +93,9 @@
         "dropout": 0.1,
         "learning_rate": 0.0003
       },
-      "best_validation_loss": 0.7686187624931335,
+      "best_validation_loss": 0.7760179042816162,
       "trials": 4
     }
   },
-  "model_seconds": 106.697
+  "model_seconds": 49.951
 }

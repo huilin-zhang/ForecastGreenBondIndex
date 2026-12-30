@@ -45,12 +45,12 @@ main{min-width:0;padding:26px 30px 30px;max-width:1800px;width:100%}.header{disp
 <section class="kpis" aria-label="Selected model metrics" aria-live="polite">
 <div class="kpi"><div class="kpi-label">Forecast RMSE</div><div class="kpi-value" id="rmse">—</div><div class="kpi-sub">Index points · Lower is better</div></div>
 <div class="kpi"><div class="kpi-label">Mean absolute error</div><div class="kpi-value" id="mae">—</div><div class="kpi-sub">Index points · Selected period</div></div>
-<div class="kpi"><div class="kpi-label">Skill vs persistence</div><div class="kpi-value" id="skill">—</div><div class="kpi-sub">MSE improvement vs last value</div></div>
+<div class="kpi"><div class="kpi-label" id="skill-label">Improvement vs ARIMA</div><div class="kpi-value" id="skill">—</div><div class="kpi-sub">MSE reduction · Higher is better</div></div>
 <div class="kpi"><div class="kpi-label">Test observations</div><div class="kpi-value" id="count">—</div><div class="kpi-sub" id="coverage">Shared forecast dates</div></div>
 </section>
 <div id="dashboard-content">
 <div class="grid">
-<section class="panel"><div class="panel-header"><div><h2>Observed vs forecast</h2><p>Selected model and last-value persistence on the same dates</p></div><span class="panel-tag">Index points</span></div><div class="chart" id="forecast" role="img" aria-label="Observed and predicted index levels over the selected test dates"></div></section>
+<section class="panel"><div class="panel-header"><div><h2>Observed vs forecast</h2><p id="forecast-caption">Selected model and ARIMA baseline on the same dates</p></div><span class="panel-tag">Index points</span></div><div class="chart" id="forecast" role="img" aria-label="Observed and predicted index levels over the selected test dates"></div></section>
 <section class="panel"><div class="panel-header"><div><h2>Model error comparison</h2><p>All models · Selected period · Lower is better</p></div><span class="panel-tag">RMSE</span></div><div class="chart" id="comparison" role="img" aria-label="Test RMSE for each model"></div><div class="panel-foot">Descriptive test comparison; model parameters were selected before testing.</div></section>
 </div>
 <div class="grid" id="errors">
@@ -61,10 +61,10 @@ main{min-width:0;padding:26px 30px 30px;max-width:1800px;width:100%}.header{disp
 <section class="panel"><div class="panel-header"><div><h2>Rolling forecast error</h2><p>20-observation RMSE · Windows fully inside the selected period</p></div><span class="panel-tag">Index points</span></div><div class="chart compact" id="rolling" role="img" aria-label="Rolling 20-observation root mean squared forecast error"></div></section>
 <section class="panel"><div class="panel-header"><div><h2>Random Forest feature importance</h2><p id="importance-caption">Fixed fitted-model importance · Not affected by date filters</p></div><span class="panel-tag">Top 8</span></div><div class="chart compact" id="importance" role="img" aria-label="Top eight feature importances of the fitted Random Forest"></div></section>
 </div>
-<section class="panel" id="scorecard"><div class="panel-header"><div><h2>Model scorecard</h2><p>Metrics recalculate with date filters. Select a row to inspect its forecasts.</p></div><span class="panel-tag">Same dates / Same units</span></div><div class="table-scroll"><table class="model-table"><thead><tr><th scope="col">Model</th><th scope="col">MAE</th><th scope="col">RMSE</th><th scope="col">MSE</th><th scope="col">R²</th><th scope="col">MSE skill</th></tr></thead><tbody id="scores"></tbody></table></div></section>
+<section class="panel" id="scorecard"><div class="panel-header"><div><h2>Model scorecard</h2><p>Metrics recalculate with date filters. Select a row to inspect its forecasts.</p></div><span class="panel-tag">Same dates / Same units</span></div><div class="table-scroll"><table class="model-table"><thead><tr><th scope="col">Model</th><th scope="col">MAE</th><th scope="col">RMSE</th><th scope="col">MSE</th><th scope="col">R²</th><th scope="col" id="skill-column">MSE improvement vs ARIMA</th></tr></thead><tbody id="scores"></tbody></table></div></section>
 </div>
 <section class="panel" style="margin-top:18px"><div class="panel-header"><div><h2>Experiment details</h2><p>Fixed experiment metadata · Filters change the displayed test period only</p></div></div><div class="metadata" id="metadata"></div></section>
-<footer class="note">Forecasts use information through the preceding observation. Positive MSE skill indicates lower error than last-value persistence; negative skill indicates worse performance. High R² on persistent index levels alone does not establish investment value. Feature importance is descriptive, not causal.<div class="footline"><a href="report.md">Written report</a><a href="run.json">Run metadata</a><a href="forecast_facts.csv">BI data table</a><a href="metrics.csv">Full-test metrics</a></div></footer>
+<footer class="note">Forecasts use information through the preceding observation. <span id="baseline-note">Positive MSE improvement indicates lower error than ARIMA; negative values indicate higher error.</span> High R² on persistent index levels alone does not establish investment value. Feature importance is descriptive, not causal.<div class="footline"><a href="report.md">Written report</a><a href="run.json">Run metadata</a><a href="forecast_facts.csv">BI data table</a><a href="metrics.csv">Full-test metrics</a></div></footer>
 <noscript><p class="error">Enable JavaScript to use this interactive report. The CSV and Markdown artifacts remain available.</p></noscript>
 </main>
 </div>
@@ -74,6 +74,7 @@ main{min-width:0;padding:26px 30px 30px;max-width:1800px;width:100%}.header{disp
 const DATA=JSON.parse(document.getElementById('experiment-data').textContent);
 const NAIVE='Naive (last value)',GREEN='#087f6b',SLATE='#8a9aaa',INK='#223044';
 const $=id=>document.getElementById(id), names=Object.keys(DATA.models);
+const BASE=names.includes('ARIMA')?'ARIMA':NAIVE,BASE_LABEL=BASE===NAIVE?'Last-value':'ARIMA',BASE_KEY=BASE===NAIVE?'naive':'arima';
 const text=(id,value)=>{$(id).textContent=value;};
 const number=(value,digits=4)=>Number.isFinite(value)?value.toFixed(digits):'—';
 const percentage=value=>Number.isFinite(value)?`${value>0?'+':''}${(value*100).toFixed(2)}%`:'—';
@@ -88,7 +89,7 @@ function layout(yTitle,extra={}){
 }
 function stats(model,indices){
  const actual=indices.map(i=>DATA.actual[i]),errors=indices.map(i=>DATA.actual[i]-DATA.models[model][i]);
- const mse=mean(errors.map(e=>e*e)),baseline=mean(indices.map(i=>(DATA.actual[i]-DATA.models[NAIVE][i])**2));
+ const mse=mean(errors.map(e=>e*e)),baseline=mean(indices.map(i=>(DATA.actual[i]-DATA.models[BASE][i])**2));
  const average=mean(actual),total=actual.reduce((sum,v)=>sum+(v-average)**2,0);
  return {model,mae:mean(errors.map(Math.abs)),rmse:Math.sqrt(mse),mse,r2:total>0?1-errors.reduce((sum,e)=>sum+e*e,0)/total:null,skill:baseline>0?1-mse/baseline:null};
 }
@@ -99,13 +100,16 @@ function metadata(label,value){
  const block=document.createElement('div'),heading=document.createElement('span'),body=document.createElement('strong');heading.textContent=label;body.textContent=value;block.append(heading,body);$('metadata').append(block);
 }
 names.forEach(name=>{const option=document.createElement('option');option.value=name;option.textContent=name;$('model').append(option);});
+text('skill-label',`Improvement vs ${BASE_LABEL}`);text('skill-column',`MSE improvement vs ${BASE_LABEL}`);
+text('forecast-caption',`Selected model and ${BASE_LABEL} baseline on the same dates`);
+text('baseline-note',`Positive MSE improvement indicates lower error than the ${BASE_LABEL} baseline; negative values indicate higher error.`);
 $('model').value=names.includes('Random Forest (random search)')?'Random Forest (random search)':names.includes('Random Forest')?'Random Forest':NAIVE;
 const first=DATA.dates[0],last=DATA.dates[DATA.dates.length-1];
 for(const id of ['start','end']){$(id).min=first;$(id).max=last;}
 $('start').value=first;$('end').value=last;
 const meta=DATA.metadata,synthetic=meta.source==='synthetic';
 text('source-name',synthetic?'Synthetic demonstration':'Local-data experiment');
-text('source-detail',synthetic?' · Artificial observations for workflow demonstration; not a real-market benchmark.':' · Locally supplied observations; availability and data-vintage assumptions apply.');
+text('source-detail',synthetic?' · Licensed market data cannot be displayed, so this dashboard uses synthetic data. Not a real-market benchmark.':' · Locally supplied observations; availability and data-vintage assumptions apply.');
 if(!synthetic)$('source-banner').classList.add('local');
 const sideRows=[['Forecast horizon','Next observation'],['Input observations',meta.quality.rows.toLocaleString()],['Engineered features',meta.feature_count],['Experiment seed',meta.seed]];
 sideRows.forEach(([label,value])=>{const div=document.createElement('div');div.textContent=`${label}: `;const strong=document.createElement('strong');strong.textContent=value;div.append(strong);$('side-info').append(div);});
@@ -115,6 +119,8 @@ metadata('Full test window',`${meta.splits.test_start} – ${meta.splits.test_en
 metadata('Train / Validation / Test',`${meta.splits.train_rows} / ${meta.splits.validation_rows} / ${meta.splits.test_rows}`);
 metadata('ARIMA order',`(${(meta.arima.order||[]).join(', ')}) · Training AIC`);
 metadata('Search budgets',`${meta.random_forest?.trials||0} RF / ${meta.lstm?.random?.trials||0} LSTM random / ${meta.lstm?.bayesian?.trials||0} LSTM Bayesian`);
+if(meta.linear?.average_members)metadata('Model average',meta.linear.average_members.join(', '));
+metadata('Predictor inputs',meta.inputs==='changes'?'One-observation changes':'Levels');
 metadata('Monthly availability lag',meta.macro_lag_days===null||meta.macro_lag_days===undefined?'Not used':`${meta.macro_lag_days} calendar days (assumed)`);
 metadata('Input fingerprint',meta.input_sha256.slice(0,16)+'…');
 text('importance-caption',`${DATA.importance_model} · Fixed training importance; date filters do not change it`);
@@ -125,7 +131,7 @@ async function render(){
  const invalid=!from||!to||from>to||!currentIndices.length;
  $('filter-error').hidden=!invalid;$('dashboard-content').hidden=invalid;$('export').disabled=invalid;
  if(invalid){text('filter-error','Choose a valid date range containing at least one test observation.');['rmse','mae','skill','count'].forEach(id=>text(id,'—'));text('period','No observations in the selected range');return;}
- const indices=currentIndices,dates=indices.map(i=>DATA.dates[i]),actual=indices.map(i=>DATA.actual[i]),predicted=indices.map(i=>DATA.models[selected][i]),naive=indices.map(i=>DATA.models[NAIVE][i]);
+ const indices=currentIndices,dates=indices.map(i=>DATA.dates[i]),actual=indices.map(i=>DATA.actual[i]),predicted=indices.map(i=>DATA.models[selected][i]),baseline=indices.map(i=>DATA.models[BASE][i]);
  const score=stats(selected,indices),scores=names.map(name=>stats(name,indices));
  text('rmse',number(score.rmse));text('mae',number(score.mae));text('skill',percentage(score.skill));text('count',indices.length.toLocaleString());
  $('skill').className='kpi-value '+(score.skill>0?'positive':score.skill<0?'negative':'');
@@ -137,9 +143,9 @@ async function render(){
  [number(row.mae),number(row.rmse),number(row.mse),number(row.r2),percentage(row.skill)].forEach(value=>{const cell=document.createElement('td');cell.textContent=value;tr.append(cell);});
  const select=()=>{$('model').value=row.model;render();};tr.addEventListener('click',select);tr.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();select();}});$('scores').append(tr);
  });
- const errors=actual.map((v,i)=>v-predicted[i]),naiveErrors=actual.map((v,i)=>v-naive[i]);
+ const errors=actual.map((v,i)=>v-predicted[i]),baselineErrors=actual.map((v,i)=>v-baseline[i]);
  const forecasts=[trace(dates,actual,'Observed',INK,2.1),trace(dates,predicted,selected,GREEN,1.8)];
- if(selected!==NAIVE)forecasts.push(trace(dates,naive,'Last-value baseline',SLATE,1.2,'dot'));
+ if(selected!==BASE)forecasts.push(trace(dates,baseline,`${BASE_LABEL} baseline`,SLATE,1.2,'dot'));
  const ranked=[...scores].sort((a,b)=>b.rmse-a.rmse),imp=[...DATA.importance].sort((a,b)=>b.importance-a.importance).slice(0,8).reverse();
  const rolling=(residuals)=>residuals.map((_,i)=>i<19?null:Math.sqrt(mean(residuals.slice(i-19,i+1).map(v=>v*v))));
  const jobs=[
@@ -147,15 +153,15 @@ async function render(){
  Plotly.react('comparison',[{type:'bar',orientation:'h',x:ranked.map(v=>v.rmse),y:ranked.map(v=>v.model),marker:{color:ranked.map(v=>v.model===selected?GREEN:'#bfd6cf')},text:ranked.map(v=>v.rmse.toFixed(4)),textposition:'outside',cliponaxis:false,hovertemplate:'%{y}<br>RMSE: %{x:.4f}<extra></extra>'}],layout('',{margin:{l:182,r:55,t:13,b:45},hovermode:'closest',xaxis:{title:'RMSE (index points)',gridcolor:'#edf1f5',zeroline:false,range:[0,Math.max(...ranked.map(v=>v.rmse))*1.2]},yaxis:{showgrid:false,automargin:true,tickfont:{size:9}}}),chartConfig),
  Plotly.react('residuals',[trace(dates,errors,selected,GREEN,1.5)],layout('Error (index points)',{showlegend:false,shapes:[{type:'line',xref:'paper',x0:0,x1:1,y0:0,y1:0,line:{color:'#a5b1bf',width:1,dash:'dot'}}]}),chartConfig),
  Plotly.react('distribution',[{type:'histogram',x:errors,nbinsx:18,marker:{color:GREEN},hovertemplate:'Residual: %{x:.3f}<br>Count: %{y}<extra></extra>'}],layout('Observations',{hovermode:'closest',bargap:.08,xaxis:{title:'Residual (index points)',showgrid:false,zeroline:false},showlegend:false}),chartConfig),
- Plotly.react('rolling',[trace(dates,rolling(errors),selected,GREEN),...(selected===NAIVE?[]:[trace(dates,rolling(naiveErrors),'Last-value baseline',SLATE,1.2,'dot')])],layout('20-observation RMSE',{margin:{l:55,r:19,t:39,b:44},annotations:indices.length<20?[{text:'Select at least 20 observations to show rolling RMSE',xref:'paper',yref:'paper',x:.5,y:.5,showarrow:false,font:{size:11}}]:[]}),chartConfig),
+ Plotly.react('rolling',[trace(dates,rolling(errors),selected,GREEN),...(selected===BASE?[]:[trace(dates,rolling(baselineErrors),`${BASE_LABEL} baseline`,SLATE,1.2,'dot')])],layout('20-observation RMSE',{margin:{l:55,r:19,t:39,b:44},annotations:indices.length<20?[{text:'Select at least 20 observations to show rolling RMSE',xref:'paper',yref:'paper',x:.5,y:.5,showarrow:false,font:{size:11}}]:[]}),chartConfig),
  Plotly.react('importance',[{type:'bar',orientation:'h',x:imp.map(v=>v.importance),y:imp.map(v=>v.feature.replaceAll('_',' ')),marker:{color:'#61a795'},hovertemplate:'%{y}<br>Importance: %{x:.1%}<extra></extra>'}],layout('',{margin:{l:125,r:20,t:10,b:40},hovermode:'closest',xaxis:{title:'Impurity-based importance',tickformat:'.0%',gridcolor:'#edf1f5',zeroline:false},yaxis:{showgrid:false,automargin:true}}),chartConfig)
  ];
  await Promise.all(jobs);if(version===generation)document.documentElement.dataset.ready='true';
 }
 function csvEscape(value){const s=String(value);return /[",\n\r]/.test(s)?'"'+s.replaceAll('"','""')+'"':s;}
 $('export').addEventListener('click',()=>{
- const model=$('model').value,rows=[['date','model','actual','prediction','naive_prediction','error','absolute_error','squared_error','naive_squared_error']];
- currentIndices.forEach(i=>{const actual=DATA.actual[i],predicted=DATA.models[model][i],naive=DATA.models[NAIVE][i],error=actual-predicted;rows.push([DATA.dates[i],model,actual,predicted,naive,error,Math.abs(error),error*error,(actual-naive)**2]);});
+ const model=$('model').value,rows=[['date','model','actual','prediction',`${BASE_KEY}_prediction`,'error','absolute_error','squared_error',`${BASE_KEY}_squared_error`]];
+ currentIndices.forEach(i=>{const actual=DATA.actual[i],predicted=DATA.models[model][i],baseline=DATA.models[BASE][i],error=actual-predicted;rows.push([DATA.dates[i],model,actual,predicted,baseline,error,Math.abs(error),error*error,(actual-baseline)**2]);});
  const blob=new Blob(['\ufeff'+rows.map(row=>row.map(csvEscape).join(',')).join('\n')],{type:'text/csv;charset=utf-8;'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='greenbond-filtered-forecasts.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 });
 $('print').addEventListener('click',()=>window.print());

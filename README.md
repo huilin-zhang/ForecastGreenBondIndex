@@ -81,6 +81,10 @@ forecast trends, RMSE comparison, residual analysis, rolling error, and a model 
 Metrics recalculate from the selected test dates. Fixed feature importance and experiment
 metadata retain their original scope.
 
+> **Licensed market data cannot be displayed, so this dashboard uses synthetic data.** It includes the
+> new models and compares each one with ARIMA. Results on the real index are in
+> [Example results](#example-results).
+
 ![Interactive dashboard preview](examples/synthetic-demo/figures/dashboard_preview.png)
 
 **Open:** Download [the offline dashboard](examples/synthetic-demo/dashboard.html) and open it
@@ -112,7 +116,7 @@ changes instead of levels.
 | Ridge | 0.3833 | 0.5056 | 0.9864 | +7.82% |
 | Lasso | 0.3814 | 0.5027 | 0.9866 | +8.85% |
 | Linear regression (7 inputs) | 0.3738 | 0.4944 | 0.9870 | +11.84% |
-| Average of 4 models | 0.3758 | 0.4985 | 0.9868 | +10.39% |
+| Average of 4 models (Random Forest, Ridge, Lasso, Linear regression) | 0.3758 | 0.4985 | 0.9868 | +10.39% |
 | LSTM | 0.3921 | 0.5211 | 0.9856 | +2.07% |
 | LSTM (random search) | 0.3994 | 0.5250 | 0.9853 | +0.61% |
 | LSTM (bayesian search) | 0.3945 | 0.5216 | 0.9855 | +1.89% |
@@ -130,7 +134,7 @@ greenbond legacy --data-dir Data --macro-lag-days 45 --neural --epochs 30 --lstm
 ### Synthetic demo
 
 The committed [example report](examples/synthetic-demo/report.md) uses **900 synthetic
-observations, seed 42**, with predictors as levels. It shows the full workflow without licensed
+observations, seed 42**, with predictors as daily changes. It shows the full workflow without licensed
 data and is not a benchmark.
 
 ![Synthetic forecast comparison](examples/synthetic-demo/figures/forecasts.png)
@@ -138,7 +142,7 @@ data and is not a benchmark.
 Reproduce the example in a new directory:
 
 ```bash
-greenbond demo --rows 900 --seed 42 --neural --epochs 15 --lstm-trials 4 --rf-trials 8 --output reports/reproduced-demo
+greenbond demo --rows 900 --seed 42 --neural --epochs 15 --lstm-trials 4 --rf-trials 8 --inputs changes --output reports/reproduced-demo
 ```
 
 Exact results can vary across hardware and dependency versions. The example's

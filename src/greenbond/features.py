@@ -8,8 +8,8 @@ from sklearn.preprocessing import StandardScaler
 
 from .data import TARGET
 
-# Yields and volatility change in their own units; every other market series in percent.
-DIFFERENCED = ("10yt", "yield", "vix", "volatility")
+# Yields, volatility, and zero-centred signals change in their own units; other series in percent.
+DIFFERENCED = ("10yt", "yield", "vix", "volatility", "signal")
 # Monthly macro series: CPI is already a growth rate; M2 becomes growth over 21 observations.
 MACRO_GROWTH_WINDOW = {"USCPI=ECI": None, "aUSM2/A": 21}
 CORE_INPUTS = [".DXY", "US10YT=RR", "EU10YT=RR", "GB10YT=RR", ".SP500", ".VIX", "index_change_1"]
